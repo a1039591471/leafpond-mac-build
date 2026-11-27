@@ -1,0 +1,63 @@
+{
+  "name": "leafpond-desktop",
+  "version": "1.0.2",
+  "description": "鲤鱼池捡落叶 桌面版",
+  "main": "main.js",
+  "author": "leafpond",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --arm64"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.leafpond.desktop",
+    "productName": "鲤鱼池捡落叶",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js"
+    ],
+    "extraResources": [
+      {
+        "from": "web",
+        "to": "web"
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "artifactName": "leafpond-setup-${version}.${ext}",
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "http://free.yhl.zone/app/win/"
+      }
+    ],
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "artifactName": "leafpond-mac-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "鲤鱼池捡落叶 ${version}"
+    }
+  }
+}

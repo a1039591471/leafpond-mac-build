@@ -1,0 +1,77 @@
+--- a/electron-desktop/package.json
++++ b/electron-desktop/package.json
+@@ -6,7 +6,8 @@
+   "author": "leafpond",
+   "scripts": {
+     "start": "electron .",
+-    "dist": "electron-builder --win --x64"
++    "dist": "electron-builder --win --x64",
++    "dist:mac": "electron-builder --mac --arm64"
+   },
+   "dependencies": {
+     "electron-updater": "^6.8.9"
+@@ -44,6 +45,19 @@
+         "provider": "generic",
+         "url": "http://free.yhl.zone/app/win/"
+       }
+-    ]
++    ],
++    "mac": {
++      "target": [
++        "dmg",
++        "zip"
++      ],
++      "category": "public.app-category.productivity",
++      "icon": "build/icon.icns",
++      "identity": null,
++      "artifactName": "leafpond-mac-${version}-${arch}.${ext}"
++    },
++    "dmg": {
++      "title": "鲤鱼池捡落叶 ${version}"
++    }
+   }
+ }
+--- a/electron-desktop/main.js
++++ b/electron-desktop/main.js
+@@ -157,6 +157,7 @@
+ autoUpdater.autoInstallOnAppQuit = true;
+ let _autoUpdateWired = false;
+ function wireAutoUpdate(win) {
++  if (process.platform !== 'win32') return;
+   if (_autoUpdateWired) return;
+   _autoUpdateWired = true;
+   const send = (status, data) => { try { win.webContents.send('update:status', Object.assign({ status }, data || {})); } catch (e) {} };
+@@ -169,12 +170,13 @@
+ }
+ // 检查更新；开发态(未打包)无 app-update.yml，直接告知不可用
+ ipcMain.handle('update:check', () => {
++  if (process.platform !== 'win32') return { ok: false, reason: 'unsupported' };
+   if (!app.isPackaged) return { ok: false, reason: 'dev' };
+   try { autoUpdater.checkForUpdates(); return { ok: true }; }
+   catch (e) { return { ok: false, reason: String((e && e.message) || e) }; }
+ });
+ // 下载完成后退出并安装
+-ipcMain.handle('update:install', () => { try { autoUpdater.quitAndInstall(); } catch (e) {} });
++ipcMain.handle('update:install', () => { if (process.platform !== 'win32') return; try { autoUpdater.quitAndInstall(); } catch (e) {} });
+ // 用系统默认浏览器打开外链（如"重新下载客户端"的完整安装包，避免在应用内导航）
+ ipcMain.handle('app:openExternal', (_evt, url) => { try { return shell.openExternal(String(url)); } catch (e) {} });
+ 
+@@ -240,7 +242,7 @@
+     height: 820,
+     // 启动即无边框全屏（Windows 上等价于 F11：铺满整屏、盖住任务栏）。
+     // 退出全屏后回到 1180×820；F11 仍可在全屏/窗口间切换（见 wireWindowHotkeys）。
+-    fullscreen: true,
++    fullscreen: !process.argv.includes('--windowed'),
+     backgroundColor: '#0f172a',
+     title: '鲤鱼池捡落叶',
+     webPreferences: {
+@@ -252,7 +254,8 @@
+     }
+   });
+   MAIN_WIN = win;
+-  win.removeMenu();
++  win.on('page-title-updated', (e) => e.preventDefault());
++  if (process.platform !== 'darwin') win.removeMenu();
+   wireWindowHotkeys(win);
+   wireAutoUpdate(win);
+   win.loadURL(`http://127.0.0.1:${port}/`);

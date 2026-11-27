@@ -1,0 +1,7 @@
+electron-desktop/web/
+electron-desktop/node_modules/
+electron-desktop/release/
+electron-desktop/dmg-staging/
+dist/
+dmg-staging/
+.DS_Store

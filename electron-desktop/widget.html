@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>学习便签</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+  html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; font-family: "Microsoft YaHei", system-ui, sans-serif; }
+  .card {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(30,27,58,0.96), rgba(15,23,42,0.96));
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.08) inset;
+    color: #fff; overflow: hidden;
+  }
+  /* 顶栏:可拖动移动整窗 */
+  .bar { -webkit-app-region: drag; display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px; }
+  .type { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.12); }
+  .spacer { flex: 1; }
+  .btn { -webkit-app-region: no-drag; cursor: pointer; width: 22px; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: rgba(255,255,255,0.75); background: rgba(255,255,255,0.08); }
+  .btn:hover { background: rgba(255,255,255,0.18); color: #fff; }
+  .btn.on { color: #fcd34d; }
+  /* 正文:点击打开主程序对应内容 */
+  .body { flex: 1; min-height: 0; padding: 2px 14px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+  .content {
+    font-size: 12.5px; line-height: 1.55; color: rgba(255,255,255,0.86);
+    overflow: hidden; flex: 1; min-height: 0;
+    /* 富文本容器:超出就截断(窗口本身不能滚动) */
+  }
+  .empty { font-size: 12.5px; color: rgba(255,255,255,0.55); padding: 10px 0; }
+
+  /* ===== 富文本样式（★ 2026-10-24：以前这里只塞纯文本，markdown 记号原样露出来） ===== */
+  .content p { margin: 0.25em 0; }
+  .content h1, .content h2, .content h3, .content h4, .content h5, .content h6 {
+    margin: 0.35em 0 0.2em; line-height: 1.35; font-weight: 700;
+  }
+  .content h1 { font-size: 1.35em; } .content h2 { font-size: 1.22em; } .content h3 { font-size: 1.12em; }
+  .content h4, .content h5, .content h6 { font-size: 1.04em; }
+  .content strong { font-weight: 700; color: #fff; }
+  .content em { font-style: italic; color: rgba(255,255,255,0.92); }
+  .content u { text-decoration: underline; }
+  .content code {
+    font-family: Consolas, Menlo, monospace; font-size: 0.94em;
+    background: rgba(255,255,255,0.12); padding: 0.05em 0.35em; border-radius: 4px;
+  }
+  .content mark { background: rgba(250,204,21,0.35); color: #fff; border-radius: 3px; padding: 0 0.15em; }
+  .content ul, .content ol { margin: 0.3em 0 0.4em; padding-left: 1.5em; }
+  .content li { margin: 0.16em 0; }
+  .content blockquote {
+    margin: 0.4em 0; padding: 0.25em 0.7em;
+    border-left: 3px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.06); border-radius: 0 6px 6px 0;
+    color: rgba(255,255,255,0.75);
+  }
+  /* 标签 / 引用 / 题 / 金句：与 App 内一致的配色（底色+圆角做成 chip） */
+  .content .tag {
+    background: rgba(87,131,247,0.22); color: #93b4ff;
+    border-radius: 6px; padding: 0.1em 0.4em; font-size: 0.94em;
+  }
+  .content .ref {
+    background: rgba(180,83,9,0.26); color: #fbbf24;
+    border-radius: 6px; padding: 0.1em 0.4em; font-size: 0.94em;
+  }
+  .content .q { font-weight: 800; margin-right: 0.25em; }
+  .content .q-ask { color: #93b4ff; }
+  .content .q-quote { color: #fbbf24; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="bar">
+      <span class="type" id="type">📒 学习便签</span>
+      <span class="spacer"></span>
+      <div class="btn" id="refresh" title="换一条">⟳</div>
+      <div class="btn" id="autostart" title="开机自启">📌</div>
+      <div class="btn" id="close" title="关闭">✕</div>
+    </div>
+    <div class="body" id="body">
+      <div class="content" id="content"></div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var API_BASE = 'http://free.yhl.zone/prod-api';
+  // 来源:library 学习便签(知识库,动态 widgetPool) / walk 今日漫步(每日固定20 笔记)
+  var SOURCE = (new URLSearchParams(location.search).get('source')) || 'library';
+  var POOL_CACHE = 'lp_widget_pool_' + SOURCE;   // 各来源独立缓存
+  var bridge = window.widgetBridge || {};
+
+  var pool = [], order = [], offset = 0, cur = null;
+
+  /* ===================== 富文本 =====================
+   * ★ 2026-10-24 用户：「随机漫步卡片也要渲染，桌面快捷也要渲染」。
+   *   这段是 md.js（App 内那套渲染器）的**精简版**：只覆盖便签里会出现的语法，
+   *   输出真正交给浏览器渲染，所以标题/加粗/列表/引用/标签 chip 都能显示。
+   *   与 App 内的差异只有配色（这里是深色底，用亮一点的颜色）。
+   */
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function inline(s) {
+    var t = esc(s);
+    t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    t = t.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+    t = t.replace(/==([^=]+)==/g, '<mark>$1</mark>');
+    // 标签：行首或空白后的 #xxx（允许 #a/b/c 这种路径）
+    t = t.replace(/(^|[\s(（，。；、])#([^\s#<>，。；、]{1,40})/g, '$1<span class="tag">#$2</span>');
+    // @引用
+    t = t.replace(/(^|[\s(（，。；、])@([^\s@<>，。；、]{1,20})/g, '$1<span class="ref">@$2</span>');
+    return t;
+  }
+
+  function mdToHtml(md) {
+    var lines = String(md == null ? '' : md).replace(/\r\n/g, '\n').split('\n');
+    var out = [], list = '', bq = false;
+    function closeList() { if (list) { out.push('</' + list + '>'); list = ''; } }
+    function closeBq() { if (bq) { out.push('</blockquote>'); bq = false; } }
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/\s+$/, '');
+      if (!line.trim()) { closeList(); closeBq(); continue; }
+      var m;
+      if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
+        closeList(); closeBq();
+        var lv = m[1].length;
+        out.push('<h' + lv + '>' + inline(m[2]) + '</h' + lv + '>');
+        continue;
+      }
+      if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) {
+        closeBq();
+        if (list !== 'ul') { closeList(); out.push('<ul>'); list = 'ul'; }
+        out.push('<li>' + inline(m[1]) + '</li>');
+        continue;
+      }
+      if ((m = /^\s*\d+[.、]\s+(.*)$/.exec(line))) {
+        closeBq();
+        if (list !== 'ol') { closeList(); out.push('<ol>'); list = 'ol'; }
+        out.push('<li>' + inline(m[1]) + '</li>');
+        continue;
+      }
+      if ((m = /^\s*>\s?(.*)$/.exec(line))) {
+        closeList();
+        if (!bq) { out.push('<blockquote>'); bq = true; }
+        out.push('<p>' + inline(m[1]) + '</p>');
+        continue;
+      }
+      // 题标记：Q： / Q:
+      if ((m = /^Q[：:]\s*(.*)$/.exec(line))) {
+        closeList(); closeBq();
+        out.push('<p><span class="q q-ask">❓</span>' + inline(m[1]) + '</p>');
+        continue;
+      }
+      // 金句标记：行首是中文/英文引号
+      if ((m = /^[“"](.*)$/.exec(line))) {
+        closeList(); closeBq();
+        out.push('<p><span class="q q-quote">💎</span>' + inline(m[1]) + '</p>');
+        continue;
+      }
+      closeList(); closeBq();
+      out.push('<p>' + inline(line) + '</p>');
+    }
+    closeList(); closeBq();
+    return out.join('');
+  }
+
+  function toHtml(text) {
+    var raw = String(text == null ? '' : text);
+    if (!raw.trim()) return '';
+    // 老数据可能本身就是块级 HTML（和 App 内 md.js 的判断一致）：原样交给浏览器
+    if (/<(p|div|ul|ol|li|h[1-6]|blockquote|table|figure|section)[\s>/]/i.test(raw)) return raw;
+    return mdToHtml(raw);
+  }
+
+  // —— 从共享 localStorage 容错读取 userToken(uni 可能存成 {type,data} 包装,也可能是纯串)——
+  function readToken() {
+    var raw = null;
+    try { raw = localStorage.getItem('userToken'); } catch (e) {}
+    if (!raw) return '';
+    try {
+      var o = JSON.parse(raw);
+      if (o && typeof o === 'object' && 'data' in o) return o.data || '';
+      if (typeof o === 'string') return o;
+    } catch (e) {}
+    return raw;
+  }
+
+  function typeLabel(t) {
+    return t === 'quote' ? '💎 金句' : t === 'question' ? '📝 题库' : t === 'knowledge' ? '📗 知识点' : '📒 笔记';
+  }
+  function typeColor(t) {
+    return t === 'quote' ? '#fbbf24' : t === 'question' ? '#a5b4fc' : t === 'knowledge' ? '#34d399' : '#7dd3fc';
+  }
+
+  // ★ 2026-10-24（用户：「便签按照自然排序」）：以前这里会给池子洗牌，
+  //   现在改成恒等序列 [0..n) —— 后端已按 update_time DESC, id DESC 给自然顺序，
+  //   「换一条」就是列表里的下一条，不再随机跳。
+
+  function setPool(items) {
+    pool = Array.isArray(items) ? items : [];
+    order = null;   // null = 按池子原始顺序（自然排序）
+    try { localStorage.setItem(POOL_CACHE, JSON.stringify(pool)); } catch (e) {}
+    render();
+  }
+
+  function render() {
+    var typeEl = document.getElementById('type');
+    var contentEl = document.getElementById('content');
+    if (!pool.length) {
+      typeEl.textContent = '📒 学习便签';
+      contentEl.innerHTML = '<div class="empty">打开 App 同步笔记</div>';
+      cur = null;
+      return;
+    }
+    // 每小时随时间步进 + offset(换一条);沿洗牌顺序,整组轮完才重复
+    var hours = Math.floor(Date.now() / 3600000);
+    var n = pool.length;
+    var pos = ((hours + offset) % n + n) % n;
+    var realIdx = (order && order.length === n) ? order[pos] : pos;
+    cur = pool[realIdx] || pool[0];
+    typeEl.textContent = typeLabel(cur.type);
+    typeEl.style.color = typeColor(cur.type);
+    // ★ 正文按富文本渲染（标题不再单列：它和正文首行重复，见 App 内同一处改动）
+    contentEl.innerHTML = toHtml(cur.html || cur.content);
+  }
+
+  function fetchPool() {
+    var token = readToken();
+    var url = SOURCE === 'walk'
+      ? (API_BASE + '/note/daily?count=20')            // 今日漫步:每日固定 20 条笔记
+      : (API_BASE + '/knowledge/widgetPool?limit=150'); // 知识库:动态混合池
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', url, true);
+    if (token) xhr.setRequestHeader('Authorization', token);
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      try {
+        var r = JSON.parse(xhr.responseText || '{}');
+        var items = (r && (r.data || r.rows)) || [];
+        if (Array.isArray(items) && items.length) setPool(items);
+      } catch (e) {}
+    };
+    try { xhr.send(); } catch (e) {}
+  }
+
+  // 先用本地缓存秒显,再联网刷新
+  try {
+    var cached = JSON.parse(localStorage.getItem(POOL_CACHE) || '[]');
+    if (Array.isArray(cached) && cached.length) { pool = cached; order = null; render(); }
+  } catch (e) {}
+  fetchPool();
+  setInterval(render, 3600000);          // 每小时换一条
+  setInterval(fetchPool, 6 * 3600000);   // 每 6 小时重拉内容池
+
+  // —— 交互 ——
+  document.getElementById('refresh').addEventListener('click', function (e) {
+    e.stopPropagation(); offset++; render();
+  });
+  document.getElementById('close').addEventListener('click', function (e) {
+    e.stopPropagation(); if (bridge.close) bridge.close(SOURCE);
+  });
+  document.getElementById('body').addEventListener('click', function () {
+    if (cur && bridge.openContent) bridge.openContent({ id: cur.id, type: cur.type, title: cur.title });
+  });
+  // 开机自启开关
+  var asBtn = document.getElementById('autostart');
+  function reflectAuto(on) { asBtn.classList.toggle('on', !!on); asBtn.title = on ? '开机自启:开' : '开机自启:关'; }
+  if (bridge.getAutoStart) { bridge.getAutoStart().then(reflectAuto); }
+  asBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var next = !asBtn.classList.contains('on');
+    if (bridge.setAutoStart) bridge.setAutoStart(next).then(function () { reflectAuto(next); });
+  });
+})();
+</script>
+</body>
+</html>
