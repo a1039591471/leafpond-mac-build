@@ -54,7 +54,7 @@ jobs:
       # electron 的版本写死在 electron-builder.yml（electronVersion: 31.7.7），
       # 不需要装 electron 包 —— electron-builder 自己下载对应 dist。
       - name: Install electron-builder (CI only)
-        run: pnpm add -D electron-builder@24.13.3 --no-frozen-lockfile
+        run: pnpm add -D electron-builder@24.13.3   # ★ pnpm 10 的 add 不认 --frozen-lockfile（实测报 Unknown option）
 
       - name: Build renderer
         run: pnpm build
