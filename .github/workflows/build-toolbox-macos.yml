@@ -27,19 +27,11 @@ defaults:
 
 jobs:
   build-macos:
-    name: macOS ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    # ★ macos-15（arm64 机器）上一次性出 arm64 + x64 两个包：
+    #   macos-13 / macos-14 这两个标签在这台账号下会被立刻 cancelled / 一直排队，
+    #   而这个仓库原有的桌面端流水线用 macos-15 是能跑通的（2026-11-27 成功过一次）。
+    runs-on: macos-15
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-14
-            arch: arm64
-            artifact: macos-arm64
-          - runner: macos-13
-            arch: x64
-            artifact: macos-x64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -73,11 +65,11 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
-          pnpm exec electron-builder --mac --${{ matrix.arch }} \
+          pnpm exec electron-builder --mac --arm64 --x64 \
             --config electron-builder.yml --publish never \
           || (
             echo "::warning::首次打包失败（很可能是 better-sqlite3 原生编译），回退 npmRebuild=false 重试"
-            pnpm exec electron-builder --mac --${{ matrix.arch }} \
+            pnpm exec electron-builder --mac --arm64 --x64 \
               --config electron-builder.yml --config.npmRebuild=false --publish never
           )
 
@@ -87,7 +79,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LiyuchiToolbox-${{ matrix.artifact }}
+          name: LiyuchiToolbox-macos
           path: |
             toolbox/release/installer/*.dmg
             toolbox/release/installer/*.zip
