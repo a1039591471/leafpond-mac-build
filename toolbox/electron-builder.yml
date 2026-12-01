@@ -88,6 +88,14 @@ mac:
   files:
     - '!ffmpeg/**'
     - '!diskmark/**'
+  # ★★ 2026-12-01 实测：mac 目标用 asar 打包。
+  #   非 asar（顶层 asar:false，是给 Windows 更新器"直接覆盖 resources/app"用的）在 macOS 上会走
+  #   appFileCopier 的硬链接路径，在这套 pnpm 布局下持续报
+  #   `EEXIST: file already exists, link ...`（同一文件被匹配多次）。
+  #   mac 上不需要"原地覆盖更新"，用 asar 反而更干净；better-sqlite3 的 .node 用 asarUnpack 解出来。
+  asar: true
+  asarUnpack:
+    - node_modules/better-sqlite3/**
 
 dmg:
   title: 鲤鱼池工具箱 ${version}
