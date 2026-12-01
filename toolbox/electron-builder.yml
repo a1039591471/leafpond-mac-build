@@ -81,17 +81,13 @@ mac:
       arch:
         - arm64
         - x64
+  # ★★ 2026-12-01 实测：平台级 files 是**追加**到顶层 files 上的（不是替换）。
+  #   我一开始在 mac.files 里把 electron/** 等又写了一遍 → 同一批源文件被匹配两次 →
+  #   electron-builder 硬链接时报 `EEXIST: file already exists`。
+  #   这里只写**排除**，把 Windows 专用的两个目录从 mac 包里去掉即可。
   files:
-    - electron/**
-    - workers/**
-    - dist/**
-    - package.json
     - '!ffmpeg/**'
     - '!diskmark/**'
-    - '!node_modules/**'
-    - node_modules/better-sqlite3/**
-    - node_modules/bindings/**
-    - node_modules/file-uri-to-path/**
 
 dmg:
   title: 鲤鱼池工具箱 ${version}
