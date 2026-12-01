@@ -72,15 +72,13 @@ mac:
   hardenedRuntime: false
   gatekeeperAssess: false
   artifactName: LiyuchiToolbox-${version}-${arch}.${ext}
+  # ★★ 2026-12-01 实测：这里**不要**写 arch。写了以后即使命令行只给 `--arm64`，
+  #   electron-builder 也会把两个架构都打一遍，而且第二次会把上一次的 .app 目录
+  #   一起卷进包里 —— 产物从 100MB 暴涨到 700MB（`release/x64` 实测 691MB）。
+  #   架构由 CI 的 `--arm64` / `--x64` 决定，这里只声明"出 dmg 和 zip"。
   target:
-    - target: dmg
-      arch:
-        - arm64
-        - x64
-    - target: zip
-      arch:
-        - arm64
-        - x64
+    - dmg
+    - zip
   # ★★ 2026-12-01 实测：平台级 files 是**追加**到顶层 files 上的（不是替换）。
   #   我一开始在 mac.files 里把 electron/** 等又写了一遍 → 同一批源文件被匹配两次 →
   #   electron-builder 硬链接时报 `EEXIST: file already exists`。
