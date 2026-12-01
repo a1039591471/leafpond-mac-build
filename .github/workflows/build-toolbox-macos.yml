@@ -59,21 +59,20 @@ jobs:
       - name: Build renderer
         run: pnpm build
 
-      # ★ 2026-12-01 实测两处坑（GitHub Actions macos-15 上跑出来的）：
-      #   1. better-sqlite3 的 Electron ABI 重编在 pnpm 布局下报 `cannot find prebuild-install`
-      #      （prebuild-install 是 better-sqlite3 的 devDep，pnpm 不会装给消费者）→ 直接关掉 npmRebuild；
-      #      后果：mac 包里的 SQLite 索引模块版本不匹配，electron/index-db.cjs 有 try/catch，
-      #      会自动降级成 JSON 索引（功能可用，只是几十万条目录时慢一点）。
-      #   2. 两个架构共用一个输出目录会踩 `EEXIST: file already exists`（上一次的 .app 还在），
-      #      所以每个架构单独一个输出目录，并且开跑前先 rm -rf release。
+      # ★★ 2026-12-01 实测（GitHub Actions macos-15）：
+      #   1. 输出目录**必须放到项目外**（$RUNNER_TEMP）。放在项目里的话，第二个架构打包时
+      #      会把上一个架构刚产出的 .app/dmg 一起卷进包里 —— x64 实测从 100MB 涨到 391MB。
+      #   2. mac.target 里不要再写 arch（否则一次跑两个架构，产物翻倍又互相污染）；
+      #      架构只由下面的 --arm64 / --x64 决定。
+      #   3. --config.npmRebuild=false：better-sqlite3 的 Electron ABI 重编在 pnpm 布局下报
+      #      `cannot find prebuild-install`；程序里 SQLite 缺失会自动降级成 JSON 索引。
       - name: Package (arm64)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
-          rm -rf release
           pnpm exec electron-builder --mac --arm64 \
             --config electron-builder.yml \
-            --config.directories.output=release/arm64 \
+            --config.directories.output="$RUNNER_TEMP/out-arm64" \
             --config.npmRebuild=false --publish never
 
       - name: Package (x64)
@@ -82,19 +81,21 @@ jobs:
         run: |
           pnpm exec electron-builder --mac --x64 \
             --config electron-builder.yml \
-            --config.directories.output=release/x64 \
+            --config.directories.output="$RUNNER_TEMP/out-x64" \
             --config.npmRebuild=false --publish never
-      - name: List output
-        run: ls -lh release/arm64 release/x64 || true
 
+      - name: Collect artifacts
+        run: |
+          mkdir -p release
+          cp -v "$RUNNER_TEMP"/out-arm64/*.dmg "$RUNNER_TEMP"/out-arm64/*.zip release/ || true
+          cp -v "$RUNNER_TEMP"/out-x64/*.dmg "$RUNNER_TEMP"/out-x64/*.zip release/ || true
+          ls -lh release
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: LiyuchiToolbox-macos
           path: |
-            toolbox/release/arm64/*.dmg
-            toolbox/release/arm64/*.zip
-            toolbox/release/x64/*.dmg
-            toolbox/release/x64/*.zip
+            toolbox/release/*.dmg
+            toolbox/release/*.zip
           if-no-files-found: error
           retention-days: 30
