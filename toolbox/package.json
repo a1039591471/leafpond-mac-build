@@ -1,0 +1,45 @@
+{
+  "name": "nebula-toolbox",
+  "private": true,
+  "version": "1.0.6",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "description": "鲤鱼池工具箱 · 轻活自己做、重活派给组件的本地工具集",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:ext": "vite build -c vite.config.extension.ts",
+    "preview": "vite preview",
+    "electron:dev": "node scripts/dev-electron.mjs",
+    "package": "node scripts/package.mjs",
+    "manifest": "node scripts/make-manifest.mjs",
+    "test:update": "node scripts/test-update.mjs",
+    "test:update-ui": "node scripts/test-update-ui.mjs",
+    "test:orchestrator": "node scripts/test-orchestrator.mjs",
+    "installer": "node scripts/build-installer.mjs",
+    "package:mac": "electron-builder --mac --config electron-builder.yml --publish never",
+    "package:mac:arm64": "electron-builder --mac --arm64 --config electron-builder.yml --publish never",
+    "package:mac:x64": "electron-builder --mac --x64 --config electron-builder.yml --publish never"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "framer-motion": "^11.15.0",
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^5.7.2",
+    "vite": "^8.3.8"
+  },
+  "author": "leafpond",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+node_modules
+dist
+release
+data
+.cache
+.pnpm-store
+*.log
+.DS_Store
+# 浏览器扩展构建产物（2026-11-29）
+dist-ext
+
+# 扩展打包产物与签名密钥（2026-11-29）
+# ★ .pem 是扩展身份：换了它扩展 ID 会变、旧安装收不到更新 —— 绝不入库
+release-ext
+*.pem
+*.crx

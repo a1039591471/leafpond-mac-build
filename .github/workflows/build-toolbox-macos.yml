@@ -1,0 +1,95 @@
+# 鲤鱼池工具箱 · macOS 打包（在 leafpond-mac-build 仓库里，源码放在 toolbox/ 子目录）
+#
+# 触发：推 tag `toolbox-v*`，或在 Actions 页面手动 Run workflow
+# 产物：Artifacts → LiyuchiToolbox-macos-arm64 / -x64（内含 .dmg 和 .zip）
+#
+# 注意：没有 Apple 开发者证书 → 未签名。macOS 首次打开需 右键「打开」，或
+#       xattr -cr "/Applications/鲤鱼池工具箱.app"
+
+name: Build macOS (Toolbox)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'toolbox-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolbox-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: toolbox
+
+jobs:
+  build-macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            arch: arm64
+            artifact: macos-arm64
+          - runner: macos-13
+            arch: x64
+            artifact: macos-x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: toolbox/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      # electron 的版本写死在 electron-builder.yml（electronVersion: 31.7.7），
+      # 不需要装 electron 包 —— electron-builder 自己下载对应 dist。
+      - name: Install electron-builder (CI only)
+        run: pnpm add -D electron-builder@24.13.3 --no-frozen-lockfile
+
+      - name: Build renderer
+        run: pnpm build
+
+      # better-sqlite3 要按 Electron ABI 重编；万一 runner 上编不过，回退 npmRebuild=false 再试一次
+      # （程序里 SQLite 缺失会自动降级成 JSON 索引，electron/index-db.cjs 有 try/catch）。
+      - name: Package (dmg + zip)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          pnpm exec electron-builder --mac --${{ matrix.arch }} \
+            --config electron-builder.yml --publish never \
+          || (
+            echo "::warning::首次打包失败（很可能是 better-sqlite3 原生编译），回退 npmRebuild=false 重试"
+            pnpm exec electron-builder --mac --${{ matrix.arch }} \
+              --config electron-builder.yml --config.npmRebuild=false --publish never
+          )
+
+      - name: List output
+        run: ls -lh release/installer || true
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiyuchiToolbox-${{ matrix.artifact }}
+          path: |
+            toolbox/release/installer/*.dmg
+            toolbox/release/installer/*.zip
+          if-no-files-found: error
+          retention-days: 30
